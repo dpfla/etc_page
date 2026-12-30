@@ -1,0 +1,709 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#EDF0EF">
+<!-- 토큰과 목표는 api.github.com 으로만 보낼 수 있게 막아 둔다 -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; font-src https://cdn.jsdelivr.net https://fonts.gstatic.com; img-src data: blob:; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>비전보드</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&display=swap">
+<style>
+:root {
+  --wall: #EDF0EF; --ink: #16181D; --muted: #565D63; --paper: #fff; --line: #C9CFCE; --stamp: #C23219;
+  --display: 'Black Han Sans', Pretendard, 'Malgun Gothic', sans-serif;
+  --cols: 6; --gap: 12px; --side: 32px; --radius: 12px;
+  color-scheme: light;
+}
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+body { background: var(--wall); color: var(--ink); font: 500 16px/1.5 Pretendard, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; word-break: keep-all; overflow-wrap: anywhere; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: none; touch-action: manipulation; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+
+.page { max-width: 1600px; margin: 0 auto; padding: 0 max(var(--side), env(safe-area-inset-right)) calc(var(--side) + env(safe-area-inset-bottom)) max(var(--side), env(safe-area-inset-left)); }
+header { display: flex; align-items: center; gap: 12px; min-height: 76px; }
+h1 { font-size: 20px; font-weight: 700; margin-right: auto; white-space: nowrap; }
+.years { display: flex; }
+.years button { min-width: 44px; min-height: 44px; padding: 0 8px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.years [aria-current] { color: var(--ink); font-weight: 700; }
+.solid { background: var(--ink); color: #fff; font-weight: 700; border-radius: 99px; min-height: 44px; padding: 0 20px; white-space: nowrap; }
+.solid:hover { background: #33373F; }
+
+/* 칸 크기는 열 너비에 맞춘 정사각형이 기준 */
+.frame { container-type: inline-size; }
+.board { display: grid; gap: var(--gap); grid-auto-flow: dense; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); grid-auto-rows: calc((100cqw - (var(--cols) - 1) * var(--gap)) / var(--cols)); }
+.tile { position: relative; overflow: hidden; container-type: size; border-radius: var(--radius); background: var(--bg); color: var(--fg); padding: 0; text-align: left; display: block; width: 100%; height: 100%; }
+.wide { grid-column: span 2; }
+.tall { grid-row: span 2; }
+.big { grid-column: span 2; grid-row: span 2; }
+.pad { position: absolute; inset: 0; padding: clamp(12px, 8cqmin, 20px); }
+.goal { position: relative; display: block; font-family: var(--display); font-weight: 400; font-size: calc(var(--k, 14) * 1cqmin); line-height: 1.16; text-wrap: balance; }
+.goal.mid { --k: 11.5; } .goal.long { --k: 9.5; }
+.big .goal { --k: 11; } .big .goal.mid { --k: 9.5; } .big .goal.long { --k: 8; }
+.hint { position: absolute; left: clamp(12px, 8cqmin, 20px); bottom: clamp(10px, 7cqmin, 18px); font-weight: 700; font-size: 15px; }
+button.tile::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
+button.tile:hover::after { box-shadow: inset 0 0 0 4px currentColor; }
+button.tile:focus-visible { outline-offset: 2px; }
+.tile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.photo { color: #fff; }
+.photo .pad { background: linear-gradient(rgb(0 0 0 / .68), rgb(0 0 0 / .48) 45%, rgb(0 0 0 / 0) 80%); }
+.photo.big .pad { background: linear-gradient(rgb(0 0 0 / .62), rgb(0 0 0 / .42) 28%, rgb(0 0 0 / 0) 55%); }
+.stamp { position: absolute; right: clamp(8px, 6cqmin, 18px); bottom: clamp(10px, 7cqmin, 20px); transform: rotate(-9deg); background: #fff; color: var(--stamp); font: 400 clamp(18px, 11cqmin, 30px)/1 var(--display); padding: .32em .45em .28em; border-radius: 6px; }
+
+.year .digits { display: block; font: 400 52cqmin/.7 var(--display); letter-spacing: -.03em; margin: 2cqmin 0 0 -2cqmin; }
+.year .digits span { display: block; }
+.year .foot { position: absolute; left: 0; right: 0; bottom: 0; padding: clamp(12px, 8cqmin, 20px); }
+.caption { width: 100%; background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 0; font-weight: 700; font-size: clamp(16px, 5.3cqmin, 24px); text-overflow: ellipsis; }
+.caption:hover { border-color: rgb(22 24 29 / .35); }
+.caption:focus { outline: 0; border-color: var(--ink); }
+.count { font-size: 15px; }
+
+dialog { border: 0; padding: 0; color: var(--ink); background: var(--paper); width: min(460px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); margin: auto; border-radius: 16px; overflow: auto; overscroll-behavior: contain; }
+dialog::backdrop { background: rgb(22 24 29 / .6); }
+form { padding: 24px; display: grid; gap: 20px; }
+h2 { font: 400 28px/1.2 var(--display); }
+.field { display: grid; gap: 8px; }
+.field label { font-weight: 700; }
+#text, #token, #repo { width: 100%; min-height: 52px; padding: 0 14px; border: 2px solid var(--line); border-radius: 10px; background: #fff; }
+#text:focus, #token:focus, #repo:focus { outline: 0; border-color: var(--ink); }
+.check { display: flex; align-items: center; gap: 12px; min-height: 44px; font-weight: 700; cursor: pointer; }
+.check input { width: 24px; height: 24px; accent-color: var(--ink); }
+.drop { position: relative; display: grid; place-items: center; min-height: 150px; border: 2px dashed #8C9495; border-radius: 10px; text-align: center; overflow: hidden; cursor: pointer; font-weight: 700; }
+.drop:hover, .drop.over { border-color: var(--ink); background: var(--wall); }
+.drop:focus-within { outline: 3px solid var(--ink); outline-offset: 2px; }
+.drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+.drop img { display: block; width: 100%; max-height: 260px; object-fit: contain; background: var(--wall); }
+.text { min-height: 44px; padding: 0 8px; margin-left: -8px; text-decoration: underline; text-underline-offset: 3px; }
+.photo-tools { display: flex; justify-content: space-between; align-items: center; gap: 12px; color: var(--muted); font-size: 15px; }
+.error { color: #B3260E; font-weight: 700; }
+.actions { display: flex; align-items: center; gap: 8px; }
+.actions .text { margin-right: auto; color: #B3260E; }
+.plain { min-height: 44px; padding: 0 16px; border-radius: 99px; font-weight: 700; margin-left: auto; }
+.plain:hover { background: var(--wall); }
+.text:not([hidden]) + .plain { margin-left: 0; }
+
+footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 16px; padding-top: 12px; color: var(--muted); font-size: 15px; }
+footer .text { margin: 0 -8px 0 0; color: var(--ink); font-weight: 700; }
+footer .bad { color: #B3260E; font-weight: 700; }
+.steps { padding-left: 1.3em; display: grid; gap: 10px; }
+.steps a { color: inherit; font-weight: 700; text-underline-offset: 3px; }
+.note { color: var(--muted); font-size: 15px; }
+
+.toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; align-items: center; gap: 12px; width: max-content; max-width: calc(100vw - 32px); background: var(--ink); color: #fff; padding: 6px 20px; min-height: 52px; border-radius: 12px; box-shadow: 0 0 0 3px var(--wall); }
+.toast button { min-height: 44px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+.toast button:focus-visible { outline-color: #fff; }
+
+@media (max-width: 1023px) { :root { --cols: 4; --side: 24px; } }
+@media (min-width: 640px) and (max-width: 1023px) { .lead { grid-row: span 2; } .lead .goal { --k: 11; } .lead .goal.mid { --k: 9.5; } .lead .goal.long { --k: 8; } }
+@media (max-width: 639px) {
+  :root { --cols: 2; --gap: 8px; --side: 16px; --radius: 10px; }
+  header { min-height: 60px; gap: 4px; }
+  h1 { font-size: 18px; }
+  .years button { padding: 0 4px; font-size: 15px; }
+  .solid { padding: 0 16px; }
+  .year { grid-row: span 1; }
+  .year .digits { font-size: 58cqmin; line-height: .8; }
+  .year .digits span { display: inline; }
+  dialog { width: 100%; max-width: none; margin: auto 0 0; border-radius: 16px 16px 0 0; }
+  form { padding: 20px 16px calc(16px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 359px) { h1 { display: none; } .years { margin-right: auto; } }
+@media (prefers-reduced-motion: no-preference) {
+  .solid, .plain, .drop { transition: background-color .15s; }
+  dialog[open] { animation: rise .2s ease-out; }
+  @keyframes rise { from { transform: translateY(16px); opacity: 0; } }
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <h1>비전보드</h1>
+    <nav class="years" id="years" aria-label="연도"></nav>
+    <button class="solid" id="add" type="button">목표 추가</button>
+  </header>
+  <div class="frame"><main class="board" id="board"></main></div>
+  <footer><span id="status" role="status"></span><button class="text" type="button" id="open-link"></button></footer>
+</div>
+
+<dialog id="editor" aria-labelledby="heading">
+  <form id="form" novalidate>
+    <h2 id="heading"></h2>
+    <div class="field">
+      <label for="text">목표</label>
+      <input id="text" maxlength="40" autocomplete="off" enterkeyhint="done" placeholder="예: 바다 수영 배우기" aria-describedby="text-error">
+      <p class="error" id="text-error" role="alert" hidden>목표를 적어 주세요.</p>
+    </div>
+    <label class="check" id="done-row"><input type="checkbox" id="done">이 목표를 이뤘어요</label>
+    <div class="field" id="photo-field">
+      <div class="drop" id="drop">
+        <span id="drop-text">이룬 순간의 사진 고르기</span>
+        <img id="preview" alt="고른 사진" hidden>
+        <input type="file" id="file" accept="image/*" aria-label="이룬 순간의 사진 고르기">
+      </div>
+      <div class="photo-tools" id="photo-tools" hidden><span>사진을 누르면 바꿀 수 있어요.</span><button class="text" type="button" id="photo-remove">사진 빼기</button></div>
+      <p class="error" id="photo-error" role="alert" hidden></p>
+    </div>
+    <div class="actions">
+      <button class="text" type="button" id="delete">목표 지우기</button>
+      <button class="plain" type="button" id="cancel">취소</button>
+      <button class="solid" type="submit" id="save">저장</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="linker" aria-labelledby="link-heading">
+  <form id="link-form" novalidate>
+    <h2 id="link-heading">다른 기기와 함께 쓰기</h2>
+    <div class="field" id="link-new">
+      <p>목표와 사진을 내 GitHub 비공개 저장소에 저장해요. 기기마다 한 번만 연결하면 됩니다.</p>
+      <ol class="steps">
+        <li><a href="https://github.com/new?name=vision-board-data&visibility=private" target="_blank" rel="noopener">저장소 만들기</a>에서 이름을 vision-board-data, 공개 범위를 Private으로 정해요. 처음 한 번만 하면 돼요.</li>
+        <li><a href="https://github.com/settings/personal-access-tokens/new?name=vision-board&contents=write" target="_blank" rel="noopener">토큰 만들기</a>에서 Only select repositories로 방금 만든 저장소만 고르고, Contents 권한을 Read and write로 정해요.</li>
+        <li>만들어진 토큰을 아래에 붙여 넣어요.</li>
+      </ol>
+    </div>
+    <p id="link-info" hidden></p>
+    <div class="field"><label for="token">토큰</label><input id="token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…"></div>
+    <div class="field"><label for="repo">저장소 이름</label><input id="repo" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+    <p class="note">토큰은 이 브라우저에만 보관돼요. 함께 쓰는 컴퓨터에서는 연결하지 마세요.</p>
+    <p class="error" id="link-error" role="alert" hidden></p>
+    <div class="actions">
+      <button class="text" type="button" id="unlink">연결 끊기</button>
+      <button class="plain" type="button" id="link-cancel">닫기</button>
+      <button class="solid" type="submit" id="link-save">연결</button>
+    </div>
+  </form>
+</dialog>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const INK = '#16181D';
+
+// 기본 6칸. 다 차면 6칸 묶음(NEXT)이 이어진다. 두 묶음 모두 2·4·6열에서 빈틈없이 맞는다.
+const FIRST = [
+  { size: 'big', bg: '#BFE0F2', fg: INK }, { size: 'wide lead', bg: '#D23D22', fg: '#fff' },
+  { size: 'tall', bg: '#1F7A4D', fg: '#fff' }, { size: 'tall', bg: '#fff', fg: INK },
+  { size: 'wide', bg: '#F4B6C8', fg: INK }, { size: 'wide', bg: '#2746D8', fg: '#fff' }
+];
+const NEXT = [
+  { size: 'tall', bg: INK, fg: '#fff' }, { size: 'tall', bg: '#CFE6D4', fg: INK },
+  { size: 'big', bg: '#F6CF4B', fg: INK }, { size: 'wide', bg: '#BFE0F2', fg: INK },
+  { size: '', bg: '#D23D22', fg: '#fff' }, { size: '', bg: '#2746D8', fg: '#fff' }
+];
+const BASE = FIRST.length;
+const slotStyle = i => i < BASE ? FIRST[i] : NEXT[(i - BASE) % NEXT.length];
+
+/* ---------- 저장: 이 브라우저의 IndexedDB, 연도마다 한 판 ---------- */
+const dbReady = new Promise((ok, no) => {
+  const r = indexedDB.open('vision-board', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('boards');
+  r.onsuccess = () => ok(r.result);
+  r.onerror = () => no(r.error);
+});
+dbReady.catch(() => {});
+async function readBoard(y) {
+  const db = await dbReady;
+  return new Promise((ok, no) => {
+    const r = db.transaction('boards').objectStore('boards').get(y);
+    r.onsuccess = () => ok(r.result);
+    r.onerror = () => no(r.error);
+  });
+}
+async function writeBoard(y, data) {
+  const db = await dbReady;
+  return new Promise((ok, no) => {
+    const tx = db.transaction('boards', 'readwrite');
+    tx.objectStore('boards').put(data, y);
+    tx.oncomplete = ok;
+    tx.onerror = tx.onabort = () => no(tx.error);
+  });
+}
+
+/* ---------- 상태 ---------- */
+const now = new Date();
+let year = now.getFullYear() + (now.getMonth() === 11 ? 1 : 0); // 12월에는 새해 판부터
+const CAPTION = '내년 이맘때 보고 웃을 것들';
+let board = blank();
+let loadId = 0;
+let editing = -1, editingId = null, photo = null, photoRef = null, photoJob = 0;
+
+function blank() { return { caption: CAPTION, goals: Array(BASE).fill(null) }; }
+
+// 뒤쪽 빈 칸을 정리하고 6칸 단위로 맞춘다. 적어 둔 목표의 자리는 바뀌지 않는다.
+function fit(data) {
+  const used = data.goals.findLastIndex(Boolean) + 1;
+  const size = BASE + Math.max(0, Math.ceil((used - BASE) / NEXT.length)) * NEXT.length;
+  return { ...data, goals: Array.from({ length: size }, (_, i) => data.goals[i] || null) };
+}
+
+const uid = () => Array.from(crypto.getRandomValues(new Uint8Array(10)), b => b.toString(16).padStart(2, '0')).join('');
+const newRef = () => `photos/${uid()}.jpg`;
+
+// 기기 저장소를 읽고 고쳐 쓰는 일은 한 번에 하나씩만 한다.
+let lock = Promise.resolve();
+const locked = fn => { const p = lock.then(fn); lock = p.catch(() => {}); return p; };
+
+// locked 안에서만 부른다. 예전 형식의 목표에는 id와 사진 이름을 붙여 둔다.
+async function readLocal(y) {
+  const data = fit(await readBoard(y) || blank());
+  let old = false;
+  data.goals = data.goals.map(g => {
+    if (!g || (g.id && (g.ref || !g.photo))) return g;
+    old = true;
+    return { ...g, id: g.id || uid(), t: g.t || 0, ref: g.ref || (g.photo ? newRef() : null) };
+  });
+  if (old) await writeBoard(y, data);
+  return data;
+}
+
+// 기기에 저장한 뒤에만 화면에 반영하고, 연결돼 있으면 GitHub에도 보낸다.
+async function commit(change) {
+  const y = year;
+  let next;
+  try {
+    next = await locked(async () => {
+      const cur = await readLocal(y), n = { ...cur, ...fit(change(cur)) };
+      await writeBoard(y, n);
+      return n;
+    });
+  } catch (e) {
+    console.error(e);
+    toast('저장하지 못했어요. 브라우저 저장 공간을 확인해 주세요.');
+    return false;
+  }
+  if (y === year) { board = next; render(); }
+  sync();
+  return true;
+}
+// 같은 목표가 있으면 그 자리에, 없으면 원하는 칸이나 첫 빈칸에 넣는다.
+function place(b, i, goal) {
+  const goals = b.goals.slice();
+  let at = goals.findIndex(g => g?.id === goal.id);
+  if (at < 0) at = goals[i] ? goals.indexOf(null) : i;
+  if (at < 0) at = goals.length;
+  while (goals.length <= at) goals.push(null);
+  goals[at] = goal;
+  return { ...b, goals };
+}
+
+async function openYear(y) {
+  const id = ++loadId;
+  hideToast();
+  let data;
+  try { data = await locked(() => readLocal(y)); }
+  catch (e) { console.error(e); toast('저장된 목표를 불러오지 못했어요. 시크릿 창이라면 일반 창에서 열어 주세요.'); }
+  if (id !== loadId) return;
+  year = y;
+  board = data || blank();
+  render();
+  sync();
+}
+
+/* ---------- 여러 기기에서 쓰기: 비공개 GitHub 저장소 ----------
+   boards/<연도>.json 에 목표를, photos/ 에 사진을 둔다. 사진 파일은 한 번 올리면 바뀌지 않는다. */
+const LINK_KEY = 'vision-board-link';
+let link = null;
+try { link = JSON.parse(localStorage.getItem(LINK_KEY)); } catch {}
+
+const goalKey = g => g ? JSON.stringify([g.id, g.text, g.done, g.ref || null]) : '';
+const content = b => JSON.stringify([b.caption, fit(b).goals.map(goalKey)]);
+const bare = ({ id, text, done, ref, t }) => ({ id, text, done, ref: ref || null, t });
+const wait = ms => new Promise(ok => setTimeout(ok, ms));
+
+// base(마지막으로 맞춘 상태)에서 각자 바꾼 것을 칸마다 합친다. 어느 쪽 목표도 말없이 버리지 않는다.
+function merge(base, mine, theirs) {
+  const goals = [], extra = [], same = (a, b) => goalKey(a) === goalKey(b);
+  for (let i = 0; i < Math.max(mine.goals.length, theirs.goals.length); i++) {
+    const b = base?.goals[i], m = mine.goals[i] || null, t = theirs.goals[i] || null;
+    if (same(m, t) || same(m, b)) goals.push(t);
+    else if (same(t, b) || !t) goals.push(m);
+    else if (!m) goals.push(t);
+    else if (m.id === t.id) goals.push(m.t >= t.t ? m : t);
+    else { goals.push(t); extra.push(m); }
+  }
+  for (const g of extra) { const i = goals.indexOf(null); if (i < 0) goals.push(g); else goals[i] = g; }
+  const seen = new Map();
+  goals.forEach((g, i) => {
+    if (!g) return;
+    const j = seen.get(g.id);
+    if (j === undefined) { seen.set(g.id, i); return; }
+    if (g.t > goals[j].t) goals[j] = g;
+    goals[i] = null;
+  });
+  return fit({ caption: mine.caption === (base ? base.caption : CAPTION) ? theirs.caption : mine.caption, goals });
+}
+
+async function gh(L, path, { method = 'GET', body, raw } = {}) {
+  const res = await fetch('https://api.github.com' + path, {
+    method, cache: 'no-store', body: body && JSON.stringify(body),
+    headers: { Authorization: 'Bearer ' + L.token, Accept: raw ? 'application/vnd.github.raw+json' : 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' }
+  });
+  if (!res.ok) {
+    const e = new Error((await res.json().catch(() => ({}))).message || res.statusText);
+    e.status = res.status;
+    throw e;
+  }
+  return raw ? res.blob() : res.json();
+}
+const filePath = (L, p) => `/repos/${L.repo}/contents/${p}`;
+
+async function getRemote(L, y) {
+  let file;
+  try { file = await gh(L, filePath(L, `boards/${y}.json`)); }
+  catch (e) { if (e.status === 404) return null; throw e; }
+  const d = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(file.content), c => c.charCodeAt(0))));
+  if (d.version !== 1 || !Array.isArray(d.goals)) throw new Error('unknown format');
+  const goals = d.goals.map(g => g && typeof g.id === 'string' && typeof g.text === 'string' ? {
+    id: g.id, text: g.text.slice(0, 40), done: !!g.done, t: +g.t || 0,
+    ref: /^photos\/[\w-]+\.jpg$/.test(g.ref) ? g.ref : null
+  } : null);
+  return { sha: file.sha, rev: +d.rev || 0, ...fit({ caption: String(d.caption ?? '').slice(0, 24), goals }) };
+}
+function putBoard(L, y, b, rev, sha) {
+  const json = JSON.stringify({ version: 1, rev, caption: b.caption, goals: b.goals.map(g => g && bare(g)) }, null, 1);
+  const bin = Array.from(new TextEncoder().encode(json), c => String.fromCharCode(c)).join('');
+  return gh(L, filePath(L, `boards/${y}.json`), { method: 'PUT', body: { message: `${y} 비전보드 저장`, content: btoa(bin), sha } });
+}
+async function putPhoto(L, g) {
+  try { await gh(L, filePath(L, g.ref), { method: 'PUT', body: { message: '사진 저장', content: g.photo.split(',')[1] } }); }
+  catch (e) { if (e.status !== 422 || !/sha/i.test(e.message)) throw e; } // 이미 올라간 사진
+}
+async function getPhoto(L, ref) {
+  const blob = await gh(L, filePath(L, ref), { raw: true });
+  return new Promise((ok, no) => {
+    const f = new FileReader();
+    f.onload = () => ok('data:image/jpeg;base64,' + f.result.split(',')[1]);
+    f.onerror = () => no(f.error);
+    f.readAsDataURL(blob);
+  });
+}
+
+async function syncYear(L, y, force) {
+  let last;
+  for (let n = 0; n < 4; n++) {
+    if (n) await wait(500 * n);
+    const mine = await locked(() => readLocal(y));
+    let base = mine.base?.repo === L.repo ? mine.base : null;
+    const remote = await getRemote(L, y);
+    if (base && (remote?.rev || 0) < base.rev) { // 방금 저장한 내용이 아직 안 보이는 경우
+      if (n < 3) continue;
+      base = null;
+    }
+    const merged = remote ? merge(base, mine, remote) : fit({ caption: mine.caption, goals: mine.goals });
+    let rev = remote?.rev || 0;
+    if (remote ? content(merged) !== content(remote) : force || content(merged) !== content(blank())) {
+      const uploaded = new Set(remote?.goals.map(g => g?.ref));
+      try {
+        for (const g of merged.goals) if (g?.ref && g.photo && !uploaded.has(g.ref)) await putPhoto(L, g);
+        await putBoard(L, y, merged, ++rev, remote?.sha);
+      } catch (e) {
+        if (e.status !== 409 && e.status !== 422) throw e;
+        last = e; continue; // 다른 기기가 먼저 저장했으면 다시 합친다
+      }
+    }
+    // 맞추는 사이에 이 기기에서 고친 내용은 그대로 살린다.
+    const pics = new Map(mine.goals.filter(g => g?.photo).map(g => [g.ref, g.photo]));
+    const apply = () => locked(async () => {
+      if (link !== L) return;
+      const cur = await readLocal(y), next = merge(mine, cur, merged);
+      for (const g of cur.goals) if (g?.photo) pics.set(g.ref, g.photo);
+      next.goals = next.goals.map(g => g && { ...bare(g), photo: pics.get(g.ref) || null });
+      next.base = { repo: L.repo, rev, caption: merged.caption, goals: merged.goals.map(g => g && bare(g)) };
+      await writeBoard(y, next);
+      if (content(next) !== content(merged)) again = true;
+      if (y === year && JSON.stringify(board.goals) + board.caption !== JSON.stringify(next.goals) + next.caption) { board = next; render(); }
+    });
+    await apply();
+    let got = 0, missed;
+    for (const g of merged.goals) if (g?.ref && !pics.has(g.ref)) {
+      try { pics.set(g.ref, await getPhoto(L, g.ref)); got++; } catch (e) { missed = e; }
+    }
+    if (got) await apply();
+    if (missed) throw missed;
+    return;
+  }
+  throw last;
+}
+// 인터넷이 없을 때 고친 다른 연도도 함께 올린다.
+async function pendingYears(L) {
+  const db = await dbReady;
+  const keys = await new Promise((ok, no) => { const q = db.transaction('boards').objectStore('boards').getAllKeys(); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
+  const out = [];
+  for (const y of keys) {
+    if (y === year) continue;
+    const b = await readBoard(y);
+    if (content(b) !== content(b.base?.repo === L.repo ? b.base : blank())) out.push(y);
+  }
+  return out;
+}
+
+let syncing = false, again = false;
+async function sync() {
+  if (!link) { showStatus('idle'); return; }
+  if (syncing) { again = true; return; }
+  syncing = true;
+  showStatus('busy');
+  let problem = null;
+  try {
+    do {
+      again = false;
+      const L = link;
+      if (!L) break;
+      await syncYear(L, year);
+      for (const y of await pendingYears(L)) await syncYear(L, y);
+    } while (again);
+  } catch (e) { console.error(e); problem = e; }
+  syncing = false;
+  if (!link) showStatus('idle');
+  else if (!problem) showStatus('ok');
+  else if (!problem.status && problem instanceof TypeError) showStatus('offline');
+  else { showStatus('bad', explain(problem)); toast('이 기기에는 저장했지만 GitHub에는 올리지 못했어요. ' + explain(problem)); }
+}
+function explain(e) {
+  if (!e.status && e instanceof TypeError) return '인터넷 연결을 확인해 주세요.';
+  if (e.status === 401) return '토큰이 만료됐거나 잘못됐어요. 새 토큰으로 다시 연결해 주세요.';
+  if (e.status === 429 || /rate limit/i.test(e.message)) return '요청이 많아 잠시 막혔어요. 조금 뒤에 다시 열어 주세요.';
+  if (e.status === 403 || e.status === 404) return '토큰에 이 저장소의 Contents 읽기·쓰기 권한이 있는지 확인해 주세요.';
+  return '잠시 뒤 페이지를 새로고침해 주세요.';
+}
+function showStatus(next, detail) {
+  $('status').textContent = { idle: '이 기기에만 저장돼요.', busy: 'GitHub와 맞추는 중', ok: 'GitHub에 저장됨', offline: '인터넷이 없어 이 기기에만 저장했어요. 연결되면 자동으로 올려요.', bad: detail }[next];
+  $('status').className = next === 'bad' ? 'bad' : '';
+  $('open-link').textContent = link ? '연결 설정' : '다른 기기와 함께 쓰기';
+}
+addEventListener('online', sync);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
+
+$('open-link').onclick = () => {
+  $('token').value = '';
+  $('repo').value = link?.repo || 'vision-board-data';
+  $('link-new').hidden = !!link;
+  $('link-info').hidden = $('unlink').hidden = !link;
+  $('link-info').textContent = link ? `${link.repo}에 연결돼 있어요. 토큰을 바꾸려면 새 토큰을 붙여 넣으세요.` : '';
+  $('link-error').hidden = true;
+  $('linker').showModal();
+};
+$('link-cancel').onclick = () => $('linker').close();
+$('linker').onclose = () => { $('token').value = ''; };
+$('unlink').onclick = () => {
+  link = null;
+  localStorage.removeItem(LINK_KEY);
+  $('linker').close();
+  showStatus('idle');
+  toast('연결을 끊었어요. 이 기기의 목표는 그대로 있어요.');
+};
+$('link-form').onsubmit = async e => {
+  e.preventDefault();
+  if ($('link-save').disabled) return;
+  const fail = (msg, field) => { $('link-error').textContent = msg; $('link-error').hidden = false; field.focus(); };
+  const token = $('token').value.trim(), name = $('repo').value.trim().replace(/^https:\/\/github\.com\//, '').replace(/(\.git)?\/?$/, '');
+  if (!token) return fail('토큰을 붙여 넣어 주세요.', $('token'));
+  if (!/^([\w.-]+\/)?[\w.-]+$/.test(name)) return fail('저장소 이름을 확인해 주세요. 예: vision-board-data', $('repo'));
+  $('link-error').hidden = true;
+  $('link-save').disabled = true;
+  $('link-save').textContent = '연결 중';
+  const before = link;
+  try {
+    const L = { token, repo: name };
+    if (!name.includes('/')) L.repo = (await gh(L, '/user')).login + '/' + name;
+    const info = await gh(L, '/repos/' + L.repo);
+    if (!info.private) { fail('공개 저장소예요. 목표와 사진이 모두에게 보이니 Private 저장소로 연결해 주세요.', $('repo')); return; }
+    L.repo = info.full_name;
+    link = L;
+    await syncYear(L, year, true);
+    localStorage.setItem(LINK_KEY, JSON.stringify(L));
+    $('linker').close();
+    toast('연결했어요. 이제 저장하면 GitHub에도 올라가요.');
+    sync();
+  } catch (err) {
+    console.error(err);
+    link = before;
+    fail(err.status === 404 ? '저장소를 찾지 못했어요. 이름과, 토큰에서 이 저장소를 골랐는지 확인해 주세요.' : explain(err), $('token'));
+  } finally {
+    $('link-save').disabled = false;
+    $('link-save').textContent = '연결';
+  }
+};
+
+/* ---------- 화면 ---------- */
+function el(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+}
+let renderLater = false;
+function render() {
+  // 한마디를 쓰는 중이면 끝난 뒤에 다시 그린다.
+  if (document.activeElement?.classList.contains('caption')) { renderLater = true; return; }
+  renderLater = false;
+  const focused = document.activeElement?.dataset?.slot;
+  $('years').replaceChildren(...[year - 1, year, year + 1].map(y => {
+    const b = el('button', '', y);
+    b.type = 'button';
+    if (y === year) b.setAttribute('aria-current', 'true');
+    else b.onclick = async () => { await openYear(y); document.querySelector('.years [aria-current]').focus(); };
+    return b;
+  }));
+  $('board').replaceChildren(yearTile(), ...board.goals.map(goalTile));
+  if (focused) document.querySelector(`[data-slot="${focused}"]`)?.focus({ preventScroll: true });
+}
+function yearTile() {
+  const t = el('section', 'tile big year');
+  t.style.cssText = '--bg:#F6CF4B;--fg:' + INK;
+  const pad = el('div', 'pad'), digits = el('div', 'digits'), foot = el('div', 'foot');
+  digits.append(el('span', '', String(year).slice(0, 2)), el('span', '', String(year).slice(2)));
+  const cap = el('input', 'caption');
+  cap.value = board.caption; cap.maxLength = 24; cap.placeholder = '올해의 한마디';
+  cap.setAttribute('aria-label', '올해의 한마디');
+  cap.onchange = () => { const caption = cap.value.trim(); commit(b => ({ ...b, caption })); };
+  cap.onblur = () => { if (renderLater) setTimeout(render); };
+  cap.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) cap.blur(); };
+  const goals = board.goals.filter(Boolean), done = goals.filter(g => g.done).length;
+  foot.append(cap, el('p', 'count', goals.length ? `목표 ${goals.length}개 가운데 ${done}개 이룸` : '칸을 눌러 목표를 적어 보세요'));
+  pad.append(digits); t.append(pad, foot);
+  return t;
+}
+function goalTile(goal, i) {
+  const s = slotStyle(i), t = el('button', 'tile ' + s.size);
+  t.type = 'button';
+  t.dataset.slot = i;
+  t.style.cssText = `--bg:${s.bg};--fg:${s.fg}`;
+  t.onclick = () => openEditor(i);
+  if (!goal) { t.append(el('span', 'hint', '목표 적기')); return t; }
+  const showPhoto = goal.done && goal.photo;
+  if (showPhoto) {
+    t.classList.add('photo');
+    const img = el('img'); img.src = goal.photo; img.alt = '';
+    t.append(img);
+  }
+  const pad = el('span', 'pad'), n = goal.text.length;
+  pad.append(el('span', 'goal' + (n > 26 ? ' long' : n > 14 ? ' mid' : ''), goal.text));
+  t.append(pad);
+  if (goal.done) {
+    if (!showPhoto) t.append(el('span', 'hint', goal.ref ? '사진 불러오는 중' : '사진 넣기'));
+    t.append(el('span', 'stamp', '이뤘다'));
+  }
+  return t;
+}
+
+/* ---------- 목표 창 ---------- */
+function openEditor(i) {
+  const g = board.goals[i];
+  editing = i; editingId = g?.id || uid(); photo = g?.photo || null; photoRef = g?.ref || null; photoJob++;
+  $('heading').textContent = g ? '목표 고치기' : '목표 적기';
+  $('text').value = g?.text || '';
+  $('done').checked = !!g?.done;
+  $('done-row').hidden = $('delete').hidden = !g;
+  $('text-error').hidden = $('photo-error').hidden = true;
+  $('file').value = '';
+  $('save').disabled = false;
+  syncPhoto();
+  $('editor').showModal();
+  if (!g) $('text').focus(); else $('done').focus();
+}
+function syncPhoto() {
+  $('photo-field').hidden = !$('done').checked;
+  $('preview').hidden = $('photo-tools').hidden = !photo;
+  $('drop-text').hidden = !!photo;
+  $('drop-text').textContent = photoRef && !photo ? '사진을 아직 불러오지 못했어요. 눌러서 다른 사진 고르기' : '이룬 순간의 사진 고르기';
+  if (photo) $('preview').src = photo; else $('preview').removeAttribute('src');
+}
+// 긴 변 1600px로 줄여 저장 공간을 아낀다.
+async function shrink(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(img.naturalWidth * k));
+    c.height = Math.max(1, Math.round(img.naturalHeight * k));
+    const x = c.getContext('2d');
+    x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+    x.drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', .85);
+  } finally { URL.revokeObjectURL(url); }
+}
+$('file').onchange = async () => {
+  const f = $('file').files[0];
+  if (!f) return;
+  const job = ++photoJob;
+  $('photo-error').hidden = true;
+  $('save').disabled = true;
+  $('drop-text').textContent = '사진 불러오는 중';
+  try {
+    const data = await shrink(f);
+    if (job !== photoJob) return;
+    photo = data; photoRef = newRef();
+  } catch (e) {
+    if (job !== photoJob) return;
+    $('photo-error').textContent = '이 사진은 열 수 없어요. JPG나 PNG 사진으로 골라 주세요.';
+    $('photo-error').hidden = false;
+  }
+  $('file').value = '';
+  $('save').disabled = false;
+  syncPhoto();
+};
+for (const type of ['dragenter', 'dragleave', 'drop']) $('drop').addEventListener(type, () => $('drop').classList.toggle('over', type === 'dragenter'));
+$('photo-remove').onclick = () => { photo = photoRef = null; syncPhoto(); $('file').focus(); };
+$('done').onchange = syncPhoto;
+$('text').oninput = () => { $('text-error').hidden = true; };
+$('cancel').onclick = () => $('editor').close();
+$('editor').onclose = () => { photoJob++; document.querySelector(`[data-slot="${editing}"]`)?.focus(); };
+$('form').onsubmit = async e => {
+  e.preventDefault();
+  if ($('save').disabled) return;
+  const text = $('text').value.trim();
+  if (!text) { $('text-error').hidden = false; $('text').focus(); return; }
+  $('save').disabled = true;
+  const at = editing, goal = { id: editingId, text, done: $('done').checked, photo, ref: photoRef, t: Date.now() };
+  const ok = await commit(b => place(b, at, goal));
+  $('save').disabled = false;
+  $('editor').close();
+  if (ok) navigator.storage?.persist?.();
+};
+$('delete').onclick = async () => {
+  const i = editing, id = editingId;
+  let old = null;
+  if (!await commit(b => ({ ...b, goals: b.goals.map(g => g?.id === id ? (old = g, null) : g) }))) { $('editor').close(); return; }
+  $('editor').close();
+  toast('목표를 지웠어요.', '되돌리기', () => commit(b => place(b, i, { ...old, t: Date.now() })));
+};
+$('add').onclick = () => {
+  let i = board.goals.indexOf(null);
+  if (i < 0) { // 칸이 다 찼으면 같은 배치로 여섯 칸을 더한다
+    i = board.goals.length;
+    board = { ...board, goals: board.goals.concat(Array(NEXT.length).fill(null)) };
+    render();
+  }
+  openEditor(i);
+};
+
+/* ---------- 알림 ---------- */
+let toastTimer;
+function hideToast() { clearTimeout(toastTimer); $('toast').hidden = true; }
+function toast(msg, label, act) {
+  hideToast();
+  $('toast').replaceChildren(el('span', '', msg));
+  if (label) {
+    const b = el('button', '', label);
+    b.type = 'button';
+    b.onclick = () => { hideToast(); act(); };
+    $('toast').append(b);
+  }
+  $('toast').hidden = false;
+  toastTimer = setTimeout(hideToast, 8000);
+}
+
+openYear(year);
+</script>
+</body>
+</html>
